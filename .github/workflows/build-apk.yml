@@ -6,7 +6,7 @@ on:
         description: "Build at least ten tested voices, build four or five, or stage 38 sources"
         type: choice
         options: [stage_all, build_five, build_four, build_ten]
-        default: build_ten
+        default: build_four
       license_approval:
         description: "All 38 redistribution licenses reviewed and approved"
         type: boolean
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      MODE: ${{ inputs.mode || 'build_ten' }}
+      MODE: ${{ inputs.mode || 'build_four' }}
     steps:
       - uses: actions/checkout@v4
       - name: Extract Android source
@@ -173,6 +173,31 @@ jobs:
         if: env.MODE != 'stage_all'
         working-directory: android-source
         run: gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --stacktrace :app:assembleDebug
+      - name: Verify APK package integrity
+        if: env.MODE != 'stage_all'
+        working-directory: android-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print)
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          test -s "$apk"
+          python - "$apk" <<'PY'
+          import sys, zipfile
+          p=sys.argv[1]
+          with zipfile.ZipFile(p) as z:
+              bad=z.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt APK ZIP entry: {bad}")
+              names=set(z.namelist())
+              if "AndroidManifest.xml" not in names:
+                  raise SystemExit("AndroidManifest.xml missing from APK")
+          print(f"APK ZIP integrity and AndroidManifest.xml verified: {p}")
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk"
+          echo "APK verification completed successfully"
       - uses: actions/upload-artifact@v4
         if: env.MODE != 'stage_all'
         with:
