@@ -140,10 +140,34 @@ jobs:
             android-source/token-report.json
             android-source/voice-test-report.json
           if-no-files-found: warn
+      - name: Configure large model assets for APK packaging
+        if: env.MODE != 'stage_all'
+        working-directory: android-source
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path("app/build.gradle"), Path("app/build.gradle.kts")]
+          build_file = next((p for p in candidates if p.is_file()), None)
+          if build_file is None:
+              raise SystemExit("Could not find app/build.gradle or app/build.gradle.kts")
+          text = build_file.read_text()
+          if "androidResources" not in text:
+              match = re.search(r"(?m)^android\\s*\\{", text)
+              if not match:
+                  raise SystemExit(f"Could not find android {{}} block in {build_file}")
+              block = ('    androidResources {\\n        noCompress += [\'onnx\']\\n    }\\n'
+                       if build_file.suffix == ".gradle" else
+                       '    androidResources {\\n        noCompress += "onnx"\\n    }\\n')
+              text = text[:match.end()] + "\\n" + block + text[match.end():]
+              build_file.write_text(text)
+          print(f"Configured ONNX assets as uncompressed in {build_file}")
+          PY
       - name: Build APK
         if: env.MODE != 'stage_all'
         working-directory: android-source
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --stacktrace :app:assembleDebug
       - uses: actions/upload-artifact@v4
         if: env.MODE != 'stage_all'
         with:
