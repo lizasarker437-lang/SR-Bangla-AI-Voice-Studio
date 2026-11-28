@@ -3,17 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Stage 38 sources, build five voices, or explicitly build four without MMS"
+        description: "Build at least ten tested voices, build four or five, or stage 38 sources"
         type: choice
-        options: [stage_all, build_five, build_four]
-        default: build_four
+        options: [stage_all, build_five, build_four, build_ten]
+        default: build_ten
       license_approval:
         description: "All 38 redistribution licenses reviewed and approved"
         type: boolean
         default: false
   push:
     paths:
-      - 'SR-Bangla-Producer-Source.zip'
+      - 'SR-Bangla-Producer-Ten-Source.zip'
       - '.github/workflows/build-apk.yml'
 permissions:
   contents: read
@@ -22,14 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      MODE: ${{ inputs.mode || 'build_four' }}
+      MODE: ${{ inputs.mode || 'build_ten' }}
     steps:
       - uses: actions/checkout@v4
       - name: Extract Android source
         run: |
-          unzip -tq SR-Bangla-Producer-Source.zip
+          unzip -tq SR-Bangla-Producer-Ten-Source.zip
           mkdir -p android-source
-          unzip -q SR-Bangla-Producer-Source.zip -d android-source
+          unzip -q SR-Bangla-Producer-Ten-Source.zip -d android-source
           test -f android-source/settings.gradle
       - name: Stage 38 original model sources
         if: env.MODE == 'stage_all'
@@ -130,6 +130,10 @@ jobs:
           fi
           .smoke-venv/bin/python scripts/smoke_voices.py --graph-status "$graph_status"
           test "$graph_status" -eq 0
+      - name: Test and bundle additional Bengali voices
+        if: env.MODE == 'build_ten'
+        working-directory: android-source
+        run: .smoke-venv/bin/python scripts/extra_voices.py
       - name: Upload voice validation reports
         if: always() && env.MODE != 'stage_all'
         uses: actions/upload-artifact@v4
@@ -139,6 +143,7 @@ jobs:
             android-source/mms-graph-report.json
             android-source/token-report.json
             android-source/voice-test-report.json
+            android-source/extra-voice-report.json
           if-no-files-found: warn
       - name: Configure large model assets for APK packaging
         if: env.MODE != 'stage_all'
