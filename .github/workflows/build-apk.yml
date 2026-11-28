@@ -6,7 +6,7 @@ on:
         description: "Stage 38 sources, build five voices, or explicitly build four without MMS"
         type: choice
         options: [stage_all, build_five, build_four]
-        default: build_five
+        default: build_four
       license_approval:
         description: "All 38 redistribution licenses reviewed and approved"
         type: boolean
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      MODE: ${{ inputs.mode || 'build_five' }}
+      MODE: ${{ inputs.mode || 'build_four' }}
     steps:
       - uses: actions/checkout@v4
       - name: Extract Android source
