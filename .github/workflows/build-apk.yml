@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Stage all 38 model sources or build existing five-voice APK"
+        description: "Stage 38 sources, build five voices, or explicitly build four without MMS"
         type: choice
-        options: [stage_all, build_five]
+        options: [stage_all, build_five, build_four]
         default: build_five
       license_approval:
         description: "All 38 redistribution licenses reviewed and approved"
@@ -13,7 +13,7 @@ on:
         default: false
   push:
     paths:
-      - 'SR-Bangla-Voice-GraphFix-Source.zip'
+      - 'SR-Bangla-Producer-Source.zip'
       - '.github/workflows/build-apk.yml'
 permissions:
   contents: read
@@ -27,12 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract Android source
         run: |
-          unzip -tq SR-Bangla-Voice-GraphFix-Source.zip
+          unzip -tq SR-Bangla-Producer-Source.zip
           mkdir -p android-source
-          unzip -q SR-Bangla-Voice-GraphFix-Source.zip -d android-source
+          unzip -q SR-Bangla-Producer-Source.zip -d android-source
           test -f android-source/settings.gradle
       - name: Stage 38 original model sources
-        if: env.MODE != 'build_five'
+        if: env.MODE == 'stage_all'
         working-directory: android-source
         env:
           LICENSE_APPROVAL: ${{ inputs.license_approval }}
@@ -47,7 +47,7 @@ jobs:
           fi
           .bundle-venv/bin/python scripts/bundle_models.py "${args[@]}"
       - name: Upload bundling report
-        if: always() && env.MODE != 'build_five'
+        if: always() && env.MODE == 'stage_all'
         uses: actions/upload-artifact@v4
         with:
           name: model-bundling-report
@@ -98,9 +98,11 @@ jobs:
           fetch 'Merged News' demoqqq/banglatts-merged-news model_fullmeta.onnx tokens_sherpa.txt
           fetch 'SYSPIN Female' codebucketsolutions/bolo-syspin-bengali-female model.onnx tokens.txt
           fetch 'SYSPIN Male' codebucketsolutions/bolo-syspin-bengali-male model.onnx tokens.txt
-          fetch 'Meta MMS Bengali' willwade/mms-tts-multilingual-models-onnx ben/model.onnx ben/tokens.txt
+          if [[ "$MODE" == build_five ]]; then
+            fetch 'Meta MMS Bengali' willwade/mms-tts-multilingual-models-onnx ben/model.onnx ben/tokens.txt
           mkdir -p app/src/main/assets/licenses/mms
-          printf '%s\\n' 'Meta MMS Bengali — CC BY-NC 4.0; non-commercial only.' 'https://huggingface.co/facebook/mms-tts-ben' 'Converted by willwade/mms-tts-multilingual-models-onnx' 'https://creativecommons.org/licenses/by-nc/4.0/' > app/src/main/assets/licenses/mms/ATTRIBUTION.txt
+          printf '%s\n' 'Meta MMS Bengali — CC BY-NC 4.0; non-commercial only.' 'https://huggingface.co/facebook/mms-tts-ben' 'Converted by willwade/mms-tts-multilingual-models-onnx' 'https://creativecommons.org/licenses/by-nc/4.0/' > app/src/main/assets/licenses/mms/ATTRIBUTION.txt
+          fi
           for sex in female male; do
             dest="app/src/main/assets/licenses/syspin-$sex"
             mkdir -p "$dest"
@@ -116,15 +118,16 @@ jobs:
         if: env.MODE != 'stage_all'
         with:
           python-version: '3.12'
-      - name: Host synthesis smoke test (MMS graph issue is non-blocking for APK compilation)
+      - name: Host synthesis smoke test (all selected voices)
         if: env.MODE != 'stage_all'
-        continue-on-error: true
         working-directory: android-source
         run: |
           python -m venv .smoke-venv
           .smoke-venv/bin/pip install sherpa-onnx==1.13.6 onnx==1.20.1
           graph_status=0
-          .smoke-venv/bin/python scripts/check_mms_graph.py || graph_status=$?
+          if [[ "$MODE" == build_five ]]; then
+            .smoke-venv/bin/python scripts/check_mms_graph.py || graph_status=$?
+          fi
           .smoke-venv/bin/python scripts/smoke_voices.py --graph-status "$graph_status"
           test "$graph_status" -eq 0
       - name: Upload voice validation reports
@@ -140,10 +143,10 @@ jobs:
       - name: Build APK
         if: env.MODE != 'stage_all'
         working-directory: android-source
-        run: gradle --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --stacktrace :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
       - uses: actions/upload-artifact@v4
         if: env.MODE != 'stage_all'
         with:
-          name: SR-Bangla-AI-Voice-Studio
+          name: SR-Bangla-Producer-${{ env.MODE }}
           path: android-source/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
