@@ -140,7 +140,7 @@ jobs:
       - name: Build APK
         if: env.MODE != 'stage_all'
         working-directory: android-source
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: gradle --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --stacktrace :app:assembleDebug
       - uses: actions/upload-artifact@v4
         if: env.MODE != 'stage_all'
         with:
