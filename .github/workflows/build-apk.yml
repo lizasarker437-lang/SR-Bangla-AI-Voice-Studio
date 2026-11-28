@@ -154,13 +154,13 @@ jobs:
               raise SystemExit("Could not find app/build.gradle or app/build.gradle.kts")
           text = build_file.read_text()
           if "androidResources" not in text:
-              match = re.search(r"(?m)^android\\s*\\{", text)
+              match = re.search(r"(?m)^android\s*\{", text)
               if not match:
                   raise SystemExit(f"Could not find android {{}} block in {build_file}")
-              block = ('    androidResources {\\n        noCompress += [\'onnx\']\\n    }\\n'
+              block = ('    androidResources {\n        noCompress += [\'onnx\']\n    }\n'
                        if build_file.suffix == ".gradle" else
-                       '    androidResources {\\n        noCompress += "onnx"\\n    }\\n')
-              text = text[:match.end()] + "\\n" + block + text[match.end():]
+                       '    androidResources {\n        noCompress += "onnx"\n    }\n')
+              text = text[:match.end()] + "\n" + block + text[match.end():]
               build_file.write_text(text)
           print(f"Configured ONNX assets as uncompressed in {build_file}")
           PY
